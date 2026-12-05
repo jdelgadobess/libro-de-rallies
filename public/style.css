@@ -714,3 +714,8 @@ body.app .golist li { border-bottom: 0; padding: 4px 0 }
 .sndask[hidden] { display: none }
 /* a map tile is a box with its picture (or a stretched piece of a lower zoom) filling it */
 .leaflet-tile > img, .leaflet-tile > canvas { display: block; width: 100%; height: 100%; max-width: none }
+/* a second stage seen at once: light blue, so it is never mixed up with the stage picked */
+.mapsel #mOver { text-transform: none; font-weight: 600 }
+.mapsel #mOver.on { border-color: #00b8d4; background: #e0f7fa; color: #00606e }
+.gmap .leaflet-tooltip.wp-lbl.over { background: #00b8d4; color: #00262c; border-color: #00b8d4 }
+.gmap .leaflet-tooltip.wp-lbl.over::before { display: none }

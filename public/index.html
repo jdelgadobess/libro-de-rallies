@@ -118,7 +118,7 @@
         <form id="nsForm">
           <div class="row2">
             <label>Nº de etapa <input id="nsNo" type="number" inputmode="numeric" min="0" max="30" required></label>
-            <label>Tipo de etapa <select id="nsKind"><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza" selected>Caza waypoint</option></select></label>
+            <label>Tipo de etapa <select id="nsKind"><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza" selected>Caza waypoint</option><option value="mixta">Mixta (track y waypoints)</option></select></label>
           </div>
           <div class="btns"><button type="submit" class="hl">Crear etapa y poner waypoints</button></div>
           <p class="hint">Después toca el mapa donde va cada waypoint y pon su número y su puntuación.</p>
@@ -184,13 +184,13 @@
         <div class="btns" id="photoGpxBox" hidden><button type="button" class="hl" id="photoGpx">⬇ GPX de los puntos de las fotos</button></div>
 
         <div class="drop" id="wptDrop" style="margin-top:12px" data-edit>
-          <label class="import wpt" for="gpxFile">Importar waypoints (GPX o KML)</label>
+          <label class="import wpt" for="gpxFile">Importar GPX o KML</label>
           <input type="file" id="gpxFile" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml,application/xml,text/xml" multiple class="vh">
-          <span>Si te dan los waypoints en un archivo, con su nº y su puntuación.</span>
+          <span>Waypoints, track o los dos: lo que traiga el archivo se guarda junto en la misma etapa. Te pregunta el tipo de etapa (si trae los dos, «Mixta»).</span>
         </div>
         <p class="msg" id="impMsg" data-edit></p>
 
-        <div class="drop" id="trkDrop" style="margin-top:12px" data-edit>
+        <div class="drop" id="trkDrop" style="margin-top:12px" data-edit hidden>
           <label class="import trk" for="trackFile">Importar track (GPX o KML)</label>
           <input type="file" id="trackFile" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml,application/xml,text/xml" multiple class="vh">
           <span>El recorrido de la etapa. Sale en el mapa, en Google Earth y en el GPX.</span>
@@ -229,7 +229,7 @@
       <div class="mapbox">
         <div class="boxhead">
           <h2 id="mapTitle">Mapa</h2>
-          <span class="mapsel" data-libro><label>Año <select id="mYear"></select></label><label>Etapa <select id="mStage"></select></label><label>Tipo <select id="mKind"><option value="">—</option><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza">Caza waypoint</option></select></label><button type="button" class="ghost" id="mDel" data-edit>🗑 Eliminar ruta</button><button type="button" class="ghost" id="mStageDel" data-edit>🗑 Eliminar etapa</button></span>
+          <span class="mapsel" data-libro><label>Año <select id="mYear"></select></label><label>Etapa <select id="mStage"></select></label><label>Tipo <select id="mKind"><option value="">—</option><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza">Caza waypoint</option><option value="mixta">Mixta (track y waypoints)</option></select></label><label class="ovsel">Ver con <select id="mOver" title="Ver otra etapa a la vez, en azul claro"></select></label><button type="button" class="ghost" id="mDel" data-edit>🗑 Eliminar ruta</button><button type="button" class="ghost" id="mStageDel" data-edit>🗑 Eliminar etapa</button></span>
           <span class="recctl" id="recCtl"><button type="button" id="rcGo" title="Grabar ruta" aria-label="Grabar ruta"><i class="dot"></i></button><button type="button" id="rcPause" title="Pausa" aria-label="Pausa" disabled><i class="bars"></i></button><button type="button" id="rcStop" title="Parar" aria-label="Parar" disabled><i class="sq"></i></button></span>
           <button type="button" class="ghost" id="mapFull" title="Ver el mapa en grande (Esc para salir)">⛶ Pantalla completa</button>
           <label class="offtoggle" title="En color: con conexión. En gris: sin conexión (solo los mapas guardados en este dispositivo, sin gastar datos). Pulsa para cambiar."><input type="checkbox" id="offMode" aria-label="Trabajar sin conexión"><span><b class="globe" aria-hidden="true">🌍</b><i class="offtxt"></i></span></label>
@@ -312,7 +312,7 @@
           <span id="lyDl"></span>
           <span id="lyZones"></span>
           <span class="msg" id="lyMsg"></span>
-          <span class="msg ver">Versión 119</span>
+          <span class="msg ver">Versión 121</span>
         </div>
         </details>
         </div>
@@ -455,7 +455,7 @@
       <label>Año <select id="whereYear" required></select></label>
       <label>Nº de etapa <input id="whereStage" type="number" inputmode="numeric" min="0" max="30" required></label>
     </div>
-    <label id="whereKindL">Tipo de etapa <select id="whereKind" required><option value="">Elige el tipo</option><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza">Caza waypoint</option></select></label>
+    <label id="whereKindL">Tipo de etapa <select id="whereKind" required><option value="">Elige el tipo</option><option value="seg_track">Seguimiento track</option><option value="seg_wp">Seguimiento waypoint</option><option value="caza">Caza waypoint</option><option value="mixta">Mixta (track y waypoints)</option></select></label>
     <div class="btns"><button type="submit" class="hl">Importar aquí</button><button type="button" class="ghost" id="whereNo">Cancelar</button></div>
   </form></section>
 </div>

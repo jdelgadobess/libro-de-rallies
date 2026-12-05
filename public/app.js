@@ -74,9 +74,13 @@ const rallyTracks = () => state.tracks.filter((t) => t.rallyId === state.rallyId
 const allStages = () => stagesOf([...rallyWps(), ...rallyTracks(), ...(state.stages || []).filter((x) => x.rallyId === state.rallyId), ...(currentStage() ? [{ stage: currentStage() }] : [])]);
 // «Caza» or «Seguimiento», as set when the stage was created
 const stageKind = (k) => ((state.stages || []).find((x) => x.rallyId === state.rallyId && x.stage === k) || {}).kind || "";
-const KINDS = { seg_track: "Seguimiento track", seg_wp: "Seguimiento waypoint", caza: "Caza waypoint", seguimiento: "Seguimiento waypoint" };
+const KINDS = { seg_track: "Seguimiento track", seg_wp: "Seguimiento waypoint", caza: "Caza waypoint", seguimiento: "Seguimiento waypoint", mixta: "Mixta (track y waypoints)" };
 const kindLabel = (k) => KINDS[stageKind(k)] || "";
 const isCaza = (k) => { const v = stageKind(k); return !v || v === "caza"; }; // points are a must only when hunting
+// a second stage seen at once with the one picked (e.g. stage 11 of two years): «rallyId|stage», kept on this device
+let over = ""; try { over = localStorage.getItem("rally.over") || ""; } catch (e) {}
+const overParts = () => { const i = over.lastIndexOf("|"); return i < 0 ? null : { rallyId: over.slice(0, i), stage: over.slice(i + 1) }; };
+const overLabel = (o) => { const r = rallyById(o.rallyId); if (!r) return ""; const same = state.rallies.filter((x) => x.year === r.year).length > 1; return `${r.year}${same ? " " + r.name : ""} · etapa ${o.stage}`; };
 const stageTracks = () => rallyTracks().filter((t) => state.stageFilter === "all" || stageKey(t) === state.stageFilter);
 // a route picked in «Seguir ruta» shows alone on the map (a planner's proposal: no track, the proposal stands out)
 const visibleTracks = () => filt.tracks ? rallyTracks().filter((t) => filt.rec === t.id || (filt.follow != null ? String(t.id) === filt.follow : filt.only ? t.id === filt.only : filt.trk ? t.id === filt.trk : state.stageFilter === "all" || stageKey(t) === state.stageFilter)) : [];
@@ -84,7 +88,7 @@ const visibleTracks = () => filt.tracks ? rallyTracks().filter((t) => filt.rec =
 const trackWps = (t) => (t.wps || []).map((id) => state.wps.find((w) => w.id === id)).filter(Boolean);
 const sumPts = (list) => list.reduce((s, w) => s + (w.pts || 0), 0);
 // on the map every route is yellow and every waypoint green, so the two never get mixed up
-const TRACK = "#ffd600", WPC = "#1e9e3e", RECC = "#e53935"; // tracks yellow, waypoints green, routes recorded with the GPS red
+const TRACK = "#ffd600", WPC = "#1e9e3e", RECC = "#e53935", OVC = "#00b8d4"; // tracks yellow, waypoints green, routes recorded with the GPS red
 // each route proposal gets its own colour so they can be told apart on the map
 const ALT_COLS = ["#e53935", "#1e88e5", "#8e24aa", "#fb8c00", "#00897b", "#d81b60", "#6d4c41", "#3949ab"];
 const altCol = (i) => ALT_COLS[i % ALT_COLS.length];
@@ -414,6 +418,16 @@ function renderScope() {
     else if (canEdit()) my.append(new Option(String(y), "y:" + y));
   });
   my.value = state.rallyId || "";
+  // «+ Etapa»: any other stage of any year, to see it over this one
+  const mo = $("mOver"), oo = [["", "+ etapa"]];
+  ralliesSorted().forEach((r) => {
+    const ks = stagesOf([...state.wps.filter((w) => w.rallyId === r.id), ...state.tracks.filter((t) => t.rallyId === r.id && t.kind !== "grabada"), ...(state.stages || []).filter((x) => x.rallyId === r.id)]).filter((k) => k !== "");
+    ks.forEach((k) => { if (!(r.id === state.rallyId && k === state.stageFilter)) oo.push([r.id + "|" + k, overLabel({ rallyId: r.id, stage: k })]); });
+  });
+  if (over && !oo.some(([v]) => v === over)) over = "";
+  const osig = oo.map((x) => x.join("=")).join(",");
+  if (mo.dataset.sig !== osig) { mo.dataset.sig = osig; mo.textContent = ""; oo.forEach(([v, t]) => mo.append(new Option(t, v))); }
+  mo.value = over; mo.classList.toggle("on", !!over);
   $("fClear").hidden = !filt.text && filt.from === null && filt.to === null && !filt.off.size && !filt.ptsOff.size && !filt.only;
   renderPtsFilter();
 }
@@ -470,6 +484,12 @@ $("mKind").onchange = async (e) => {
   catch (er) { showNotice(writeErr(er)); render(); return; }
   state.stages = (state.stages || []).filter((x) => !(x.rallyId === state.rallyId && x.stage === st)).concat({ rallyId: state.rallyId, stage: st, kind });
   render();
+};
+$("mOver").onchange = (e) => {
+  over = e.target.value; try { localStorage.setItem("rally.over", over); } catch (er) {}
+  if (over && gpsApi) gpsApi.lookAway();
+  render();
+  if (over) showNotice(`Viendo también ${overLabel(overParts())}, en azul claro. Para quitarla, elige «+ etapa».`);
 };
 $("mStage").onchange = (e) => { if (e.target.value) pickStage(e.target.value); };
 $("mYear").onchange = async (e) => {
@@ -669,15 +689,9 @@ $("appWeb").onclick = () => {
 };
 $("appPhotoGpx").onclick = () => $("photoGpx").click();
 // one GPX for everything: its waypoints and its track go to the stage asked for
-$("appGpx").addEventListener("change", async (e) => {
+$("appGpx").addEventListener("change", (e) => {
   const f = [...e.target.files]; e.target.value = ""; if (!f.length) return;
-  setAppMenu(false);
-  const texts = await Promise.all(f.map((x) => x.text().catch(() => "")));
-  const hasTrk = texts.some((t) => /<trkpt|<rtept|<LineString/i.test(t)), hasWpt = texts.some((t) => /<wpt|<Point>/i.test(t));
-  const w = await askWhere(`GPX: ${nFiles(f)}.`); if (!w) return;
-  if (hasWpt || !hasTrk) await importWaypointFiles(f);
-  if (hasTrk) await importTracks(f);
-  render(); goStage(w.stage, "GPX importado");
+  setAppMenu(false); importAny(f);
 });
 // the stage's waypoints, each one on or off the map
 function renderAppWps() {
@@ -731,16 +745,35 @@ function renderMap() {
   // a «Seguimiento track» stage shows its track; a waypoint stage, its waypoints (and the routes driven or followed)
   const kind = state.stageFilter !== "all" ? stageKind(state.stageFilter) : "";
   const chosen = kind === "caza" ? rallyTracks().filter((t) => stageKey(t) === state.stageFilter && isChosen(t)) : [];
-  const byKind = (t) => kind === "seg_track" || t.kind === "grabada" || filt.follow != null || filt.rec === t.id || drawing || chosen.includes(t);
+  const byKind = (t) => kind === "seg_track" || kind === "mixta" || t.kind === "grabada" || filt.follow != null || filt.rec === t.id || drawing || chosen.includes(t);
   const list = kind === "seg_track" && !drawing && !adding ? [] : mapWps().filter((w) => !joined || !$("drawOnly").checked || joined.has(w.id));
   const trks = visibleTracks().filter((t) => !kind || byKind(t));
   const imp = rallyTracks().filter((t) => stageKey(t) === state.stageFilter && t.kind !== "grabada");
   $("scaleTxt").textContent = kind === "seg_track" ? (imp.length ? `${kindLabel(state.stageFilter)}: ${imp.map((t) => `«${t.name}» ${kmOf(t.segs).toFixed(1)} km`).join(", ")}` : `${kindLabel(state.stageFilter)}: esta etapa aún no tiene traza. Impórtala en la pestaña Importar.`)
     : kind ? `${kindLabel(state.stageFilter)}: ${mapWps().length ? mapWps().length + " waypoints" + (sumPts(mapWps()) ? ` (${sumPts(mapWps())} pts)` : "") : "aún no tiene waypoints. Impórtalos en la pestaña Importar."}` +
+      (kind === "mixta" ? (imp.length ? ` · ${imp.map((t) => `«${t.name}» ${kmOf(t.segs).toFixed(1)} km`).join(", ")}` : " · aún sin track") : "") +
       (kind !== "caza" ? "" : chosen.length ? ` · Ruta elegida: «${chosen[0].meta.alt || chosen[0].name}» ${kmOf(chosen[0].segs).toFixed(1)} km` : " · Sin ruta elegida: confírmala en el Planificador.")
     : list.length || trks.length ? "Rutas en amarillo · waypoints en verde" : "Sin waypoints en esta selección";
-  if (!list.length && !trks.length) return;
-  const pts = list.map((w) => [w.lat, w.lon]);
+  // the other stage seen at once: its waypoints and its route in light blue, only to look at
+  const ov = overParts(), ovPts = [];
+  if (ov && !drawing) {
+    const okind = ((state.stages || []).find((x) => x.rallyId === ov.rallyId && x.stage === ov.stage) || {}).kind || "";
+    const ow = okind === "seg_track" ? [] : state.wps.filter((w) => w.rallyId === ov.rallyId && stageKey(w) === ov.stage && Number.isFinite(w.lat) && Number.isFinite(w.lon));
+    const ot = state.tracks.filter((t) => t.rallyId === ov.rallyId && stageKey(t) === ov.stage && t.kind !== "grabada" && (okind !== "caza" || isChosen(t)));
+    ot.forEach((t) => t.segs.forEach((seg) => {
+      L.polyline(seg, { color: "#000", weight: 6, opacity: .3, interactive: false }).addTo(layer);
+      L.polyline(seg, { color: OVC, weight: 4, opacity: .95 }).bindTooltip(`${overLabel(ov)}: ${t.meta && t.meta.alt || t.name}`).addTo(layer);
+      arrow(seg, OVC); seg.forEach((p) => ovPts.push(p));
+    }));
+    ow.forEach((w) => {
+      L.circleMarker([w.lat, w.lon], { radius: 6, color: "#fff", weight: 2, fillColor: OVC, fillOpacity: 1 })
+        .bindTooltip(w.pts ? `${w.name} · ${w.pts}` : w.name, { permanent: true, direction: "top", offset: [0, -7], className: "wp-lbl over" }).addTo(layer);
+      ovPts.push([w.lat, w.lon]);
+    });
+    $("scaleTxt").textContent += ` · En azul claro: ${overLabel(ov)} (${ow.length ? ow.length + " waypoints" : ""}${ow.length && ot.length ? ", " : ""}${ot.length ? ot.length === 1 ? "su ruta" : ot.length + " rutas" : ""}${!ow.length && !ot.length ? "vacía" : ""})`;
+  }
+  if (!list.length && !trks.length && !ovPts.length) return;
+  const pts = list.map((w) => [w.lat, w.lon]).concat(ovPts);
   trks.forEach((t) => t.segs.forEach((seg) => {
     const c = t.kind === "grabada" ? RECC : TRACK;
     L.polyline(seg, { color: "#000", weight: 6, opacity: .35, interactive: false }).addTo(layer);
@@ -818,12 +851,12 @@ function renderMap() {
   });
   // a new stage takes the map to where it starts; all stages, or a route just picked, show everything.
   // Adding or hiding waypoints doesn't move the map.
-  const key = state.rallyId + "|" + state.stageFilter;
+  const key = state.rallyId + "|" + state.stageFilter + "|" + over;
   if (pts.length && key !== fitKey) {
     const forced = fitKey === ""; fitKey = key;
     // a hunt shows its whole zone; following a route or waypoints starts at the first waypoint or the route's start
     const st = state.stageFilter;
-    const start = !forced && st !== "all" && !isCaza(st) ? stageStart(list, trks) : null;
+    const start = !forced && !ov && st !== "all" && !isCaza(st) ? stageStart(list, trks) : null;
     if (start) lmap.setView(start, 15);
     else if (pts.length === 1) lmap.setView(pts[0], 15);
     else lmap.fitBounds(pts, { padding: [40, 40] });
@@ -897,7 +930,7 @@ function setPhotos(files) {
   if (state.photos.length) readPhotos();
 }
 // every import first asks for the year and the stage it goes to (filled in with the ones on screen)
-function askWhere(what) {
+function askWhere(what, guess = "") {
   return new Promise((done) => {
     const sel = $("whereYear"); sel.textContent = "";
     ralliesSorted().forEach((x) => sel.append(new Option(String(x.year) + (state.rallies.filter((o) => o.year === x.year).length > 1 ? " " + x.name : ""), x.id)));
@@ -906,7 +939,7 @@ function askWhere(what) {
     $("whereStage").value = currentStage() || (state.stageFilter !== "all" ? state.stageFilter : "");
     // the stage's type is asked here too; it shows the one it already has
     const kindOf = () => { const k = String(parseInt($("whereStage").value, 10)); const o = (state.stages || []).find((x) => x.rallyId === sel.value && x.stage === k); return o ? (o.kind === "seguimiento" ? "seg_wp" : o.kind) : ""; };
-    const syncKind = () => { $("whereKind").value = kindOf(); };
+    const syncKind = () => { $("whereKind").value = kindOf() || guess; };
     $("whereStage").oninput = sel.onchange = syncKind; syncKind();
     $("whereKindL").hidden = !canEdit(); $("whereKind").required = canEdit();
     $("whereWhat").textContent = what;
@@ -1939,11 +1972,25 @@ async function importWaypointFiles(files) {
       (bad.length ? " No se pudo: " + bad.join("; ") : "");
   } catch (err) { msg.textContent = writeErr(err); }
 }
-$("gpxFile").addEventListener("change", async (e) => { const f = [...e.target.files]; e.target.value = ""; const w = f.length && await askWhere(`Waypoints: ${nFiles(f)}.`); if (w) { await importWaypointFiles(f); goStage(w.stage, "GPX importado"); } });
+// one GPX or KML, whatever it has: its waypoints and its track (or both) go together to the stage asked for
+async function importAny(f) {
+  if (!f.length) return;
+  const texts = await Promise.all(f.map((x) => x.text().catch(() => "")));
+  const all = texts.join("\n");
+  const nW = (all.match(/<wpt\b/gi) || []).length + (all.match(/<Point>/gi) || []).length;
+  const hasTrk = /<trkpt\b|<LineString/i.test(all) || (!nW && /<rtept\b/i.test(all));
+  const has = [nW ? `${nW} waypoints` : "", hasTrk ? "track" : ""].filter(Boolean).join(" y ");
+  const guess = nW && hasTrk ? "mixta" : hasTrk ? "seg_track" : "";
+  const w = await askWhere(`${nFiles(f)}${has ? ": trae " + has : ""}.`, guess); if (!w) return;
+  if (nW || !hasTrk) await importWaypointFiles(f);
+  if (hasTrk) await importTracks(f);
+  render(); goStage(w.stage, "GPX importado" + (has ? ` (${has})` : ""));
+}
+$("gpxFile").addEventListener("change", (e) => { const f = [...e.target.files]; e.target.value = ""; importAny(f); });
 const wdrop = $("wptDrop");
 wdrop.addEventListener("dragover", (e) => { e.preventDefault(); wdrop.classList.add("over"); });
 wdrop.addEventListener("dragleave", () => wdrop.classList.remove("over"));
-wdrop.addEventListener("drop", (e) => { e.preventDefault(); wdrop.classList.remove("over"); const f = [...e.dataTransfer.files]; if (f.length) askWhere(`Waypoints: ${nFiles(f)}.`).then(async (w) => { if (w) { await importWaypointFiles(f); goStage(w.stage, "GPX importado"); } }); });
+wdrop.addEventListener("drop", (e) => { e.preventDefault(); wdrop.classList.remove("over"); const f = [...e.dataTransfer.files]; importAny(f); });
 
 /* ---------- export ---------- */
 const xe = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));

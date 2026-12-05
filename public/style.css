@@ -719,3 +719,6 @@ body.app .golist li { border-bottom: 0; padding: 4px 0 }
 .mapsel #mOver.on { border-color: #00b8d4; background: #e0f7fa; color: #00606e }
 .gmap .leaflet-tooltip.wp-lbl.over { background: #00b8d4; color: #00262c; border-color: #00b8d4 }
 .gmap .leaflet-tooltip.wp-lbl.over::before { display: none }
+.satbtn { font-size: 1.3rem; line-height: 1.1 }
+.satbtn small { font: 700 .55rem var(--sans, system-ui) }
+.satbtn:not(.on) { opacity: .75; filter: grayscale(1) }

@@ -301,7 +301,17 @@ export function setupLayers(lmap) {
     lmap.getPane("sat").style.opacity = pref.op / 100;
     $("lyBase").value = pref.base; $("lySat").checked = pref.sat; $("lyOp").value = pref.op; $("lyOp").disabled = !pref.sat;
     $("lyOpTxt").textContent = pref.op + " %";
+    if (satBtn) { satBtn.classList.toggle("on", !!pref.sat); satBtn.title = pref.sat ? "Satélite encendido: toca para quitarlo" : "Satélite apagado: toca para verlo"; }
   };
+  // the satellite on and off with one tap, right on the map (it goes off by itself when a downloaded map is turned on)
+  let satBtn = null;
+  const SatCtl = L.Control.extend({ options: { position: "topleft" }, onAdd() {
+    const b = L.DomUtil.create("button", "compass-ctl satbtn"); b.type = "button"; b.innerHTML = "🛰️<small>Satélite</small>";
+    L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => { pref.sat = !pref.sat; if (pref.sat && pref.op < 30) pref.op = 100; save(); apply(); };
+    satBtn = b; return b;
+  } });
+  new SatCtl().addTo(lmap);
   $("lyBase").onchange = (e) => { pref.base = e.target.value; save(); apply(); };
   $("lySat").onchange = (e) => { pref.sat = e.target.checked; save(); apply(); };
   $("lyOp").oninput = (e) => { pref.op = +e.target.value; save(); apply(); };

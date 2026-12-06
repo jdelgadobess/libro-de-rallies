@@ -304,7 +304,21 @@ export function setupGps({ map, sb, canEdit, rallyId, stage, user, writeErr, onS
     } else if (fol.off) showOff(n.d);
   }
   /* ---------- while following: the course in a box, and each waypoint announced at 50 m and taken at 5 m ---------- */
-  const NEAR = 50, TAKEN = 5;
+  // the three distances are chosen in «Ajustes» (50, 10 and 5 m unless changed), kept on this device
+  let NEAR = 50, NEAR2 = 10, TAKEN = 5;
+  const dIn = [$("wpNear"), $("wpNear2"), $("wpTaken")];
+  function readDist() {
+    let v = []; try { v = (localStorage.getItem("rally.wpDist") || "").split(",").map(Number); } catch (e) {}
+    const ok = (x, d) => Number.isFinite(x) && x > 0 ? x : d;
+    TAKEN = ok(v[2], 5); NEAR2 = Math.max(ok(v[1], 10), TAKEN + 1); NEAR = Math.max(ok(v[0], 50), NEAR2 + 1);
+    if (dIn[0]) [NEAR, NEAR2, TAKEN].forEach((x, i) => { dIn[i].value = x; });
+  }
+  readDist();
+  dIn.forEach((el) => el && el.addEventListener("change", () => {
+    try { localStorage.setItem("rally.wpDist", dIn.map((x) => x.value).join(",")); } catch (e) {}
+    readDist(); nav.level.clear();
+    msg(`Pitidos: 1 a ${NEAR} m, 2 a ${NEAR2} m y uno largo a ${TAKEN} m.`, true);
+  }));
   const hdg = document.createElement("div"); hdg.className = "navbox hdg"; hdg.hidden = true;
   const wpb = document.createElement("div"); wpb.className = "navbox wpnav"; wpb.hidden = true;
   [hdg, wpb].forEach((d) => { L.DomEvent.disableClickPropagation(d); map.getContainer().append(d); });
@@ -347,9 +361,8 @@ export function setupGps({ map, sb, canEdit, rallyId, stage, user, writeErr, onS
   // «Probar pitidos» in Ajustes: the three warnings one after the other
   const tb = $("beepTest");
   if (tb) tb.onclick = () => { audioOn(); setTimeout(() => { beep(1, 150, 880); setTimeout(() => beep(2, 150, 880), 1200); setTimeout(() => beep(1, 2000, 1320), 2800); sndAsk(); }, 150); };
-  // waypoint alerts whenever the GPS is on: 50 m one short beep, 10 m two short beeps, 5 m one long beep of 2 s (taken)
+  // waypoint alerts whenever the GPS is on: one short beep at NEAR, two at NEAR2, one long beep of 2 s at TAKEN (taken)
   const nav = { taken: new Set(), level: new Map(), lastTaken: null };
-  const NEAR2 = 10;
   /* ---------- «Llévame»: guided to one waypoint, with an arrow, the distance and a line to it ---------- */
   let goTo = null;
   const goLayer = L.layerGroup().addTo(map);

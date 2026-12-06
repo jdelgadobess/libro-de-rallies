@@ -99,7 +99,7 @@ async function openPmtiles(blob, key) {
   if (h.tileType < 1 || h.tileType > 5) throw new Error("no es un mapa .pmtiles que se pueda abrir");
   return { p, raster: h.tileType !== 1, minZoom: h.minZoom, maxZoom: h.maxZoom, bounds: [[h.minLat, h.minLon], [h.maxLat, h.maxLon]] };
 }
-function offroadStyle() {
+function offroadStyle(linesOnly) {
   const P = window.protomapsL;
   const zw = (base, k = 1.35) => (z) => base * Math.pow(k, Math.max(0, z - 12)); // line width grows with zoom
   const kind = (...ks) => (z, f) => ks.includes(f.props.kind);
@@ -137,6 +137,8 @@ function offroadStyle() {
     { dataLayer: "places", symbolizer: new P.CenteredTextSymbolizer({ labelProps: names, fill: "#2b1d0e", stroke: "#fff8e8", width: 2.5, font: "600 13px sans-serif" }), filter: kind("locality", "region", "country") },
     { dataLayer: "water", symbolizer: new P.CenteredTextSymbolizer({ labelProps: names, fill: "#2f6a99", stroke: "#fff", width: 2, font: "italic 11px sans-serif" }), minzoom: 11 },
   ];
+  // over the satellite only the lines and names go (tracks, roads, rivers), like Google's hybrid view
+  if (linesOnly) return { paintRules: paintRules.filter((r) => !(r.symbolizer instanceof P.PolygonSymbolizer)), labelRules };
   return { paintRules: areas(paintRules), labelRules }; // no background: outside its area the map underneath must still show
 }
 // contour lines (curvas-*.pmtiles): brown, thicker every 100 m with its height written on it
@@ -282,6 +284,8 @@ export function setupLayers(lmap) {
   lmap.createPane("offline", lmap._rotatePane).style.zIndex = 250;
   lmap.createPane("sat", lmap._rotatePane).style.zIndex = 300;
   lmap.createPane("contours", lmap._rotatePane).style.zIndex = 320; // over the satellite too
+  lmap.createPane("roadsTop", lmap._rotatePane).style.zIndex = 315; // the downloaded tracks map over the satellite, lines only
+  lmap.getPane("roadsTop").style.pointerEvents = "none";
   lmap.getPane("contours").style.pointerEvents = "none";
   lmap.createPane("slope", lmap._rotatePane).style.zIndex = 310; // over the satellite, under the contour lines
   lmap.getPane("slope").style.pointerEvents = "none"; lmap.getPane("slope").style.opacity = .7;
@@ -301,6 +305,7 @@ export function setupLayers(lmap) {
     lmap.getPane("sat").style.opacity = pref.op / 100;
     $("lyBase").value = pref.base; $("lySat").checked = pref.sat; $("lyOp").value = pref.op; $("lyOp").disabled = !pref.sat;
     $("lyOpTxt").textContent = pref.op + " %";
+    if (typeof rehybrid === "function") rehybrid();
     if (satBtn) { satBtn.classList.toggle("on", !!pref.sat); satBtn.title = pref.sat ? "Satélite encendido: toca para quitarlo" : "Satélite apagado: toca para verlo"; }
   };
   // the satellite on and off with one tap, right on the map (it goes off by itself when a downloaded map is turned on)
@@ -314,6 +319,19 @@ export function setupLayers(lmap) {
   new SatCtl().addTo(lmap);
   $("lyBase").onchange = (e) => { pref.base = e.target.value; save(); apply(); };
   $("lySat").onchange = (e) => { pref.sat = e.target.checked; save(); apply(); };
+  // the tracks maps that are on follow the satellite: lines over it when it is on, the whole map when it is off
+  async function rehybrid() {
+    // satellite off and no tracks map on: the ones downloaded here come on by themselves
+    if (!pref.sat && ![...open.values()].some((o) => o.src.hybrid === false || o.src.hybrid === true)) {
+      const dl = (await idb.all("maps").catch(() => [])).filter((m) => (m.blob || m.done) && /\.pmtiles$/i.test(m.file || "") && !isOverlay(m) && !pref.on.includes(m.id));
+      if (dl.length) { dl.forEach((m) => pref.on.push(m.id)); save(); await list(); return; }
+    }
+    for (const [id, o] of [...open]) {
+      if (o.src.hybrid === null || o.src.hybrid === undefined || o.src.hybrid === !!pref.sat) continue;
+      const m = (await idb.all("maps").catch(() => [])).find((x) => x.id === id); if (!m) continue;
+      turnOff(id); try { await turnOn(m, false); } catch (e) {}
+    }
+  }
   $("lyOp").oninput = (e) => { pref.op = +e.target.value; save(); apply(); };
 
   // offline maps
@@ -346,7 +364,7 @@ export function setupLayers(lmap) {
     },
   });
   // the satellite sits on top: with a tracks map just turned on, it goes off so the map is seen
-  const satOff = () => { if (pref.sat) { pref.sat = false; save(); apply(); } };
+  const satOff = () => {}; // the tracks map is seen together with the satellite now (its lines on top)
   async function turnOn(m, fit) {
     if (open.has(m.id)) return open.get(m.id);
     msg(`Abriendo ${m.name}…`);
@@ -357,7 +375,8 @@ export function setupLayers(lmap) {
         ? new RasterPm({ src, pane: "slope", minZoom: 0, maxZoom: 19, minNativeZoom: src.minZoom, maxNativeZoom: src.maxZoom, bounds: src.bounds, attribution: "Pendientes © Copernicus DEM" })
         : isContours(m)
         ? window.protomapsL.leafletLayer({ url: src.p, maxDataZoom: src.maxZoom, pane: "contours", bounds: src.bounds, attribution: "Curvas © Copernicus DEM", ...contourStyle(pref.cc) })
-        : window.protomapsL.leafletLayer({ url: src.p, maxDataZoom: src.maxZoom, pane: "offline", bounds: src.bounds, attribution: "© colaboradores de OpenStreetMap · Protomaps", ...offroadStyle() });
+        : window.protomapsL.leafletLayer({ url: src.p, maxDataZoom: src.maxZoom, pane: pref.sat ? "roadsTop" : "offline", bounds: src.bounds, attribution: "© colaboradores de OpenStreetMap · Protomaps", ...offroadStyle(pref.sat) });
+      src.hybrid = !isOverlay(m) ? !!pref.sat : null;
       src.close = () => {};
     } else {
       const SQL = await sqlLib();
@@ -365,7 +384,7 @@ export function setupLayers(lmap) {
       layer = new OfflineLayer({ src, pane: "offline", minZoom: 0, maxZoom: 19, minNativeZoom: src.minZoom, maxNativeZoom: src.maxZoom, bounds: src.bounds });
     }
     layer.addTo(lmap); open.set(m.id, { src, layer });
-    msg(`${m.name}: zoom ${src.minZoom}–${src.maxZoom}.` + (pref.sat && pref.op > 60 ? " Baja la transparencia del satélite o apágalo para verlo." : ""));
+    msg(`${m.name}: zoom ${src.minZoom}–${src.maxZoom}.` + (pref.sat && pref.op > 60 && src.hybrid === undefined ? " Baja la transparencia del satélite o apágalo para verlo." : ""));
     if (fit) lmap.fitBounds(src.bounds);
     return open.get(m.id);
   }
@@ -492,7 +511,7 @@ export function setupLayers(lmap) {
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
         if (!pref.on.includes(m.id)) pref.on.push(m.id); save();
         await list(); turnOff(m.id); await turnOn(m, !isOverlay(m)); if (!isOverlay(m)) satOff();
-        msg(`Guardado ${m.name} en este dispositivo: funciona sin internet. Lo encienden y apagan las casillas encima del mapa.` + (isOverlay(m) ? "" : " He apagado el satélite para que se vea; vuelve a marcarlo si lo quieres encima."));
+        msg(`Guardado ${m.name} en este dispositivo: funciona sin internet. Lo encienden y apagan las casillas encima del mapa.` + (isOverlay(m) ? "" : " Con el satélite encendido ves sus caminos encima; quítalo con «🛰️ Satélite» para ver el mapa entero."));
       } catch (er) { msg(`${f.name}: ${/not a database|malformed/i.test(er.message) ? "no es un archivo de mapa válido" : er.message}`); }
     }
   }

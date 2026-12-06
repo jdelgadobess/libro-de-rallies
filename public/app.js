@@ -214,6 +214,14 @@ async function sendLater() {
   await idb.put("kv", left, "pendingUp").catch(() => {});
 }
 window.addEventListener("online", async () => { if (offline) { await sendLater().catch(() => {}); location.reload(); } });
+// the globe back in colour after opening without internet: connect again now, instead of waiting for the phone to say so
+$("offMode").addEventListener("change", async (e) => {
+  if (e.target.checked || !offline) return;
+  showNotice("Conectando…");
+  try { const { error } = await sb.rpc("my_role"); if (error && netErr(error)) throw error; }
+  catch (er) { showNotice("Sigue sin haber conexión con el servidor: trabajas con la copia del dispositivo. Vuelve a tocar el globo cuando tengas cobertura."); return; }
+  await sendLater().catch(() => {}); location.reload();
+});
 if ("serviceWorker" in navigator) {
   // a new version takes over by itself: the page reloads once so the phone or tablet doesn't keep the old program
   const had = !!navigator.serviceWorker.controller; let reloaded = false;

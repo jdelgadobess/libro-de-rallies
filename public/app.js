@@ -87,10 +87,10 @@ const visibleTracks = () => filt.tracks ? rallyTracks().filter((t) => filt.rec =
 // waypoints a track joins, in the order they were joined, and the sum of their points
 const trackWps = (t) => (t.wps || []).map((id) => state.wps.find((w) => w.id === id)).filter(Boolean);
 const sumPts = (list) => list.reduce((s, w) => s + (w.pts || 0), 0);
-// on the map every route is yellow and every waypoint green, so the two never get mixed up
-const TRACK = "#ffd600", WPC = "#1e9e3e", RECC = "#e53935", OVC = "#00b8d4"; // tracks yellow, waypoints green, routes recorded with the GPS red
+// on the map every route is blue and every waypoint green, so the two never get mixed up
+const TRACK = "#1565c0", WPC = "#1e9e3e", RECC = "#e53935", OVC = "#00b8d4"; // tracks blue, waypoints green, routes recorded with the GPS red
 // each route proposal gets its own colour so they can be told apart on the map
-const ALT_COLS = ["#e53935", "#1e88e5", "#8e24aa", "#fb8c00", "#00897b", "#d81b60", "#6d4c41", "#3949ab"];
+const ALT_COLS = ["#e53935", "#fdd835", "#8e24aa", "#fb8c00", "#00897b", "#d81b60", "#6d4c41", "#c0ca33"];
 const altCol = (i) => ALT_COLS[i % ALT_COLS.length];
 const stageColor = (s) => PALETTE[(allStages().indexOf(s) + PALETTE.length) % PALETTE.length];
 // roadbook order: DSS first, then by the number in the name (WP2 before WP10), ASS last; ties by reading order
@@ -761,7 +761,7 @@ function renderMap() {
     : kind ? `${kindLabel(state.stageFilter)}: ${mapWps().length ? mapWps().length + " waypoints" + (sumPts(mapWps()) ? ` (${sumPts(mapWps())} pts)` : "") : "aún no tiene waypoints. Impórtalos en la pestaña Importar."}` +
       (kind === "mixta" ? (imp.length ? ` · ${imp.map((t) => `«${t.name}» ${kmOf(t.segs).toFixed(1)} km`).join(", ")}` : " · aún sin track") : "") +
       (kind !== "caza" ? "" : chosen.length ? ` · Ruta elegida: «${chosen[0].meta.alt || chosen[0].name}» ${kmOf(chosen[0].segs).toFixed(1)} km` : " · Sin ruta elegida: confírmala en el Planificador.")
-    : list.length || trks.length ? "Rutas en amarillo · waypoints en verde" : "Sin waypoints en esta selección";
+    : list.length || trks.length ? "Rutas en azul · waypoints en verde" : "Sin waypoints en esta selección";
   // the other stage seen at once: its waypoints and its route in light blue, only to look at
   const ov = overParts(), ovPts = [];
   if (ov && !drawing) {
